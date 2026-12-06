@@ -230,6 +230,8 @@
         return `<svg viewBox="0 0 60 60" width="${s}" height="${s}"><rect width="60" height="60" fill="#fff"/><g transform="translate(30 30)" style="mix-blend-mode:multiply">${['#fdb827', '#f9802d', '#f2484f', '#c86dd7', '#7a7ff0', '#3fa9f5', '#4cd37b', '#a6d84a'].map((c, i) => `<ellipse cx="0" cy="-10" rx="7" ry="11" fill="${c}" opacity=".85" transform="rotate(${i * 45})"/>`).join('')}</g></svg>`;
       case 'twitter':
         return `<svg viewBox="0 0 60 60" width="${s}" height="${s}"><rect width="60" height="60" fill="#1d9bf0"/><g transform="translate(15 16.5) scale(1.25)" fill="#fff">${'<path d="M23 3a10.9 10.9 0 0 1-3.14 1.53 4.48 4.48 0 0 0-7.86 3v1A10.66 10.66 0 0 1 3 4s-4 9 5 13a11.64 11.64 0 0 1-7 2c9 5 20 0 20-11.5a4.5 4.5 0 0 0-.08-.83A7.72 7.72 0 0 0 23 3z"/>'}</g></svg>`;
+      case 'blackiron':
+        return `<svg viewBox="0 0 60 60" width="${s}" height="${s}"><rect width="60" height="60" fill="#151515"/><text x="30" y="27" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12.5" fill="#fff" textLength="42" lengthAdjust="spacingAndGlyphs">BLACK</text><text x="30" y="41" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12.5" fill="#fff" textLength="42" lengthAdjust="spacingAndGlyphs">IRON</text><rect x="9" y="47" width="42" height="3" fill="#92252B"/></svg>`;
       default:
         return `<svg viewBox="0 0 60 60" width="${s}" height="${s}"><rect width="60" height="60" fill="#444"/></svg>`;
     }

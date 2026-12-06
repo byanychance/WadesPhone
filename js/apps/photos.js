@@ -6,7 +6,7 @@
   const WP = window.WP;
   const { $, esc, icon } = WP;
   const D = WP.data.photos || {};
-  const recent = D.recent || [], hidden = D.hidden || [];
+  const recent = (D.recent || []).slice().sort((a, b) => WP.parseDate(a.date) - WP.parseDate(b.date)), hidden = D.hidden || [];
   const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ']];
   let nav = null;
 
@@ -80,12 +80,97 @@
   let cancel = () => {}; // stops the open hidden page's popups and timers (set by hiddenPage)
 
   const grid = (list) => list.length
-    ? `<div class="ph-grid">${list.map((src, i) => `<button class="ph-cell" data-i="${i}" aria-label="사진 ${i + 1}">${WP.img(src, 'cover-img')}</button>`).join('')}</div>`
+    ? `<div class="ph-grid">${list.map((src, i) => `<button class="ph-cell" data-i="${i}" aria-label="사진 ${i + 1}">${WP.img(src.src || src, 'cover-img')}</button>`).join('')}</div>`
     : `<div class="nt-empty">사진 없음</div>`;
   const bindGrid = (p, list) => p.body.addEventListener('click', (e) => {
     const c = e.target.closest('.ph-cell');
-    if (c) WP.viewImage(list[+c.dataset.i]);
+    if (!c) return;
+    // 최근 항목: iOS-style viewer over its own list only. 가려진 항목: the original viewer (never mixed with the other album).
+    if (list === recent) openViewer(recent, +c.dataset.i); else WP.viewImage(list[+c.dataset.i]);
   });
+
+
+  /* ---------- iOS-style photo viewer (최근 항목 only; `list` is that album alone) ---------- */
+  const DOW = '일월화수목금토';
+  const parts = (s) => { const d = WP.parseDate(s), h = d.getHours(); return { day: `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`, dow: DOW[d.getDay()] + '요일', time: `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}` }; };
+  function openViewer(list, start) {
+    let i = start, favs = WP.store.get('photos.fav', {});
+    const el = WP.h(`<div class="pv">
+      <div class="pv-stage"><div class="pv-track">${list.map((it) => `<div class="pv-slide">${WP.img(it.src, 'pv-img')}</div>`).join('')}</div></div>
+      <header class="pv-top"><button class="pv-c pv-back" aria-label="뒤로">${icon('chevL', 22)}</button><div class="pv-date"><b></b><span></span></div><button class="pv-c pv-more" aria-label="더보기">${icon('more', 22)}</button></header>
+      <footer class="pv-bot"><div class="pv-strip">${list.map((it, k) => `<button class="pv-th" data-k="${k}" aria-label="사진 ${k + 1}">${WP.img(it.src, 'cover-img')}</button>`).join('')}</div>
+        <div class="pv-bar">${navigator.share ? `<button data-a="share" aria-label="공유">${icon('share', 26)}</button>` : ''}<button data-a="fav" aria-label="즐겨찾기"></button><button data-a="info" aria-label="정보">${icon('info', 26)}</button></div></footer>
+    </div>`);
+    $('#overlay').appendChild(el);
+    const track = $('.pv-track', el), strip = $('.pv-strip', el), W = () => el.clientWidth;
+    const cur = () => list[i];
+    const favBtn = $('[data-a=fav]', el);
+    function paint(anim) {
+      track.style.transition = anim ? 'transform .3s cubic-bezier(.2,.8,.2,1)' : 'none';
+      track.style.transform = `translateX(${-i * 100}%)`;
+      const p = parts(cur().date);
+      $('.pv-date b', el).textContent = p.day; $('.pv-date span', el).textContent = p.time;
+      strip.querySelectorAll('.pv-th').forEach((b, k) => b.classList.toggle('on', k === i));
+      const b = strip.children[i];
+      strip.scrollTo({ left: b.offsetLeft - (strip.clientWidth - 40) / 2, behavior: anim ? 'smooth' : 'auto' });
+      favBtn.innerHTML = icon(favs[cur().src] ? 'heartFill' : 'heart', 26);
+      favBtn.classList.toggle('on', !!favs[cur().src]);
+    }
+    const close = () => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = () => el.remove();
+    const toggleFav = () => { favs[cur().src] = !favs[cur().src]; if (!favs[cur().src]) delete favs[cur().src]; WP.store.set('photos.fav', favs); paint(false); };
+    function showInfo() {
+      const p = parts(cur().date), img = $('.pv-img', track.children[i]);
+      const sheet = WP.h(`<div class="pv-sheet"><div class="pv-sheet-box"><div class="pv-sheet-h"><b>정보</b><button>완료</button></div>
+        <div class="pv-ir"><span>날짜</span><b>${p.day} ${p.dow}</b></div><div class="pv-ir"><span>시간</span><b>${p.time}</b></div>
+        <div class="pv-ir"><span>파일 이름</span><b>${esc(cur().file || cur().src.split('/').pop())}</b></div>
+        ${img && img.naturalWidth ? `<div class="pv-ir"><span>해상도</span><b>${img.naturalWidth} × ${img.naturalHeight}</b></div>` : ''}</div></div>`);
+      el.appendChild(sheet);
+      $('.pv-sheet-box', sheet).animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: WP.EASE });
+      sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('.pv-sheet-h button')) sheet.remove(); });
+    }
+    function menu() {
+      const old = $('.pv-menu', el); if (old) return old.remove();
+      const m = WP.h(`<div class="pv-menu"><button data-a="fav">${favs[cur().src] ? '즐겨찾기 해제' : '즐겨찾기'}${icon(favs[cur().src] ? 'heartFill' : 'heart', 20)}</button><button data-a="info">정보${icon('info', 20)}</button></div>`);
+      el.appendChild(m);
+    }
+    // chrome buttons
+    el.addEventListener('click', (e) => {
+      const th = e.target.closest('.pv-th'), a = e.target.closest('[data-a]');
+      const open = $('.pv-menu', el);
+      if (open && !e.target.closest('.pv-more')) open.remove();
+      if (e.target.closest('.pv-back')) return close();
+      if (e.target.closest('.pv-more')) return open ? undefined : menu();
+      if (th) { i = +th.dataset.k; return paint(true); }
+      if (a) {
+        if (a.dataset.a === 'fav') toggleFav();
+        else if (a.dataset.a === 'info') showInfo();
+        else if (a.dataset.a === 'share') navigator.share({ url: new URL(cur().src, location.href).href }).catch(() => {});
+      }
+    });
+    // swipe between photos; a tap (no movement) shows/hides the top and bottom controls
+    const stage = $('.pv-stage', el);
+    let sx = 0, dx = 0, down = false, moved = false;
+    stage.addEventListener('pointerdown', (e) => { down = true; moved = false; sx = e.clientX; dx = 0; stage.setPointerCapture(e.pointerId); track.style.transition = 'none'; });
+    stage.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      dx = (e.clientX - sx) / WP.scale;
+      if (Math.abs(dx) > 5) moved = true;
+      const edge = (i === 0 && dx > 0) || (i === list.length - 1 && dx < 0);
+      track.style.transform = `translateX(calc(${-i * 100}% + ${edge ? dx / 3 : dx}px))`;
+    });
+    const end = () => {
+      if (!down) return; down = false;
+      if (!moved) el.classList.toggle('pv-hide');
+      else if (Math.abs(dx) > W() / WP.scale * 0.2) i = Math.max(0, Math.min(list.length - 1, i + (dx < 0 ? 1 : -1)));
+      paint(true);
+    };
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
+    paint(false);
+    // thumbnails are 26px wide, so the strip can be centred only after layout
+    requestAnimationFrame(() => paint(false));
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  }
 
   function recentPage() {
     const p = WP.page(nav, { title: '최근 항목', back: '앨범' });
@@ -173,7 +258,7 @@
     cancel();
     if (!nav || nav.stack.length < 2) return;
     nav.popToRoot();
-    document.querySelectorAll('#overlay .viewer').forEach((v) => v.remove());
+    document.querySelectorAll('#overlay .viewer, #overlay .pv').forEach((v) => v.remove());
   };
 
   WP.registerApp({
